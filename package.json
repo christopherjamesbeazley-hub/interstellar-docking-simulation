@@ -1,0 +1,14 @@
+{
+  "name": "project-docking",
+  "version": "1.0.0",
+  "description": "Interactive spacecraft docking simulator (Three.js)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --minify --target=es2020 --outfile=dist/docking.js",
+    "test": "node tests/run-tests.mjs",
+    "serve": "npx --yes http-server -p 8080 -c-1 ."
+  },
+  "dependencies": { "three": "^0.187.0" },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}

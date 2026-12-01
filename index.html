@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROJECT: DOCKING</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="cockpit-frame" aria-hidden="true"><i class="strut l"></i><i class="strut r"></i><i class="sill"></i></div>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="top">
+    <div id="phase">APPROACH</div>
+    <div id="timer">T+ 00:00.0</div>
+    <div id="warn"></div>
+  </div>
+
+  <section class="panel" id="p-left">
+    <h3>Relative state</h3>
+    <div class="row"><span>Range</span><b id="h-range">0.0</b><i>m</i></div>
+    <div class="row" data-k="closing"><span>Closing rate</span><b id="h-closing">0.00</b><i>m/s</i></div>
+    <div class="row" data-k="lateral"><span>Lateral offset</span><b id="h-lat">0.00</b><i>m</i></div>
+    <div class="row" data-k="lateralRate"><span>Lateral rate</span><b id="h-latrate">0.00</b><i>m/s</i></div>
+    <div class="row"><span>Relative velocity</span><b id="h-rel">0.00</b><i>m/s</i></div>
+    <div class="row sub"><span>Port bearing R / U</span><b id="h-xy">0.0 / 0.0</b><i>m</i></div>
+  </section>
+
+  <section class="panel" id="p-right">
+    <h3>Rotation</h3>
+    <div class="row" data-k="attitude"><span>Alignment error</span><b id="h-att">0.0</b><i>°</i></div>
+    <div class="row" data-k="rollIndex"><span>Roll index error</span><b id="h-roll">0.0</b><i>°</i></div>
+    <div class="row" data-k="rollRate"><span>Spin rate Δ</span><b id="h-rollrate">0.00</b><i>°/s</i></div>
+    <div class="row" data-k="transRate"><span>Pitch/yaw rate Δ</span><b id="h-trans">0.00</b><i>°/s</i></div>
+    <div class="row"><span>Angular velocity Δ</span><b id="h-ang">0.00</b><i>°/s</i></div>
+    <div class="row sub"><span>Station / ship spin</span><b id="h-spin">0.0 / 0.0</b><i>°/s</i></div>
+  </section>
+
+  <section class="panel" id="p-fuel">
+    <h3>Propellant</h3>
+    <div id="fuelbar"><div id="fuelfill"></div></div>
+    <div class="row"><span>Remaining</span><b id="h-fuel">0.0</b><i>kg</i></div>
+    <div class="row"><span>Consumed</span><b id="h-used">0.0</b><i>kg</i></div>
+    <div class="row"><span>Flow</span><b id="h-flow">0.00</b><i>kg/s</i></div>
+    <ol id="steps">
+      <li data-s="1">Approach the station</li>
+      <li data-s="2">Stabilise translation</li>
+      <li data-s="3">Match angular velocity</li>
+      <li data-s="4">Align docking interfaces</li>
+      <li data-s="5">Soft capture</li>
+      <li data-s="6">Hard lock</li>
+    </ol>
+  </section>
+
+  <section class="panel" id="p-ready">
+    <h3>Docking readiness</h3>
+    <div id="ready-state" class="no">NOT READY</div>
+    <ul id="checks">
+      <li data-c="closing">Closing rate <em></em></li>
+      <li data-c="lateral">Lateral offset <em></em></li>
+      <li data-c="lateralRate">Lateral rate <em></em></li>
+      <li data-c="attitude">Axis alignment <em></em></li>
+      <li data-c="rollRate">Spin match <em></em></li>
+      <li data-c="rollIndex">Roll index <em></em></li>
+      <li data-c="transRate">Pitch/yaw rates <em></em></li>
+    </ul>
+  </section>
+
+  <canvas id="reticle" width="520" height="520"></canvas>
+
+  <div id="bottom">
+    <div id="modes"><span id="m-cam">COCKPIT</span><span id="m-damp">RATE DAMP</span><span id="m-fine">FINE</span><span id="m-auto" class="hidden">GUIDANCE SCRIPT FLYING</span></div>
+    <div id="prompt"></div>
+    <div id="hint"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="screen">
+  <div class="card wide">
+    <header>
+      <h1>PROJECT: DOCKING</h1>
+      <p>Petrel to Calder Station. The station is damaged and spinning about its docking axis. Approach, null your drift, match its rotation, align the rings, capture, and lock.</p>
+    </header>
+    <div id="missions"></div>
+    <div id="custom">
+      <label>Custom spin <input type="range" id="c-spin" min="0" max="72" step="1" value="12"><output id="c-spin-o">12 °/s</output></label>
+      <label>Start range <input type="range" id="c-range" min="30" max="400" step="10" value="120"><output id="c-range-o">120 m</output></label>
+      <button id="c-go">FLY CUSTOM</button>
+    </div>
+    <nav>
+      <button data-open="tests">Verification scenarios</button>
+      <button data-open="controls">Controls</button>
+      <button data-open="settings">Settings</button>
+      <button id="load-replay">Load replay file</button>
+      <button class="fs-btn">Fullscreen</button>
+      <input type="file" id="replay-file" accept=".json,application/json" hidden>
+    </nav>
+    <footer>Drag the mouse to look around. All physics is Newtonian: nothing stops unless you stop it.</footer>
+  </div>
+</div>
+
+<!-- ============ VERIFICATION SCENARIOS ============ -->
+<div id="tests" class="screen hidden">
+  <div class="card wide">
+    <h2>Verification scenarios</h2>
+    <p>Each scenario is flown from 60 m by a guidance script using the same thruster inputs you have. Four of them have one deliberate fault. Watch one, then review it in the replay viewer.</p>
+    <div id="testlist"></div>
+    <nav><button data-close>Back</button></nav>
+  </div>
+</div>
+
+<!-- ============ CONTROLS ============ -->
+<div id="controls" class="screen hidden">
+  <div class="card wide">
+    <h2>Controls</h2>
+    <p>Click a key to rebind it, then press the new key. <kbd>Esc</kbd> cancels, <kbd>Del</kbd> clears. Thrusters are fixed to the ship: “left” is the ship's left, wherever that is pointing.</p>
+    <div id="bindings"></div>
+    <div class="note">Mouse drag: look around (cockpit) or orbit (external cameras). Wheel: zoom. Double-click: recentre.<br>
+    <b>Ctrl caution:</b> browsers reserve some Ctrl shortcuts (Ctrl+W closes the tab and cannot be blocked). <kbd>C</kbd> is provided as a second “translate backward” key, and the page asks for confirmation before closing during a flight. In Chrome or Edge, the Fullscreen button also hands those shortcuts to the game.</div>
+    <nav><button id="bind-reset">Reset to defaults</button><button data-close>Back</button></nav>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="settings" class="screen hidden">
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="grid">
+      <label>Capture tolerances <select id="s-tol"><option value="0.6">Tight (0.6×)</option><option value="1">Standard</option><option value="1.6">Relaxed (1.6×)</option></select></label>
+      <label>Hard lock <select id="s-autolock"><option value="0">Manual (press L)</option><option value="1">Automatic after seating</option></select></label>
+      <label>Orbital relative-motion terms <select id="s-cw"><option value="0">Off (inertial frame)</option><option value="1">On (Clohessy-Wiltshire)</option></select></label>
+      <label>Start with rate damping <select id="s-damp"><option value="1">On</option><option value="0">Off</option></select></label>
+      <label>Docking aids (corridor rings) <select id="s-aids"><option value="1">On</option><option value="0">Off</option></select></label>
+      <label>Cinematic camera cut at hard lock <select id="s-cuts"><option value="1">On</option><option value="0">Off</option></select></label>
+      <label>Invert pitch keys <select id="s-invp"><option value="0">Off</option><option value="1">On</option></select></label>
+      <label>Invert mouse Y <select id="s-invm"><option value="0">Off</option><option value="1">On</option></select></label>
+      <label>Mouse sensitivity <input type="range" id="s-sens" min="0.3" max="2.5" step="0.1"></label>
+      <label>Camera shake <input type="range" id="s-shake" min="0" max="2" step="0.1"></label>
+      <label>Sound volume <input type="range" id="s-vol" min="0" max="1" step="0.05"></label>
+      <label>Graphics quality <select id="s-quality"><option value="high">High</option><option value="low">Low (applies after reload)</option></select></label>
+    </div>
+    <nav><button data-close>Done</button></nav>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="pause" class="screen hidden">
+  <div class="card narrow">
+    <h2>Paused</h2>
+    <nav class="col">
+      <button id="pz-resume">Resume</button>
+      <button id="pz-restart">Restart attempt</button>
+      <button data-open="controls">Controls</button>
+      <button data-open="settings">Settings</button>
+      <button class="fs-btn">Fullscreen</button>
+      <button id="pz-menu">Abandon to menu</button>
+    </nav>
+  </div>
+</div>
+
+<!-- ============ RESULT ============ -->
+<div id="result" class="screen hidden">
+  <div class="card">
+    <div id="r-badge"></div>
+    <h2 id="r-title"></h2>
+    <p id="r-detail"></p>
+    <table id="r-table"></table>
+    <div id="r-stats"></div>
+    <nav>
+      <button id="r-retry">Restart attempt</button>
+      <button id="r-replay">Watch replay</button>
+      <button id="r-save">Save replay file</button>
+      <button id="r-menu">Menu</button>
+    </nav>
+  </div>
+</div>
+
+<!-- ============ REPLAY BAR ============ -->
+<div id="replaybar" class="hidden">
+  <div id="rp-top"><b>REPLAY</b> <span id="rp-name"></span> <span id="rp-outcome"></span> <span id="rp-verify"></span></div>
+  <div id="rp-row">
+    <button id="rp-restart" title="Back to start">⏮</button>
+    <button id="rp-play" title="Play / pause">❚❚</button>
+    <select id="rp-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+    <input type="range" id="rp-seek" min="0" max="100" step="1" value="0">
+    <span id="rp-time">0:00 / 0:00</span>
+    <select id="rp-cam"></select>
+    <button id="rp-rec" title="Record this replay to a video file">● Record video</button>
+    <button id="rp-save">Save file</button>
+    <button id="rp-fly">Fly it yourself</button>
+    <button id="rp-exit">Exit</button>
+  </div>
+  <div id="rp-note"></div>
+</div>
+
+<script src="dist/docking.js"></script>
+</body>
+</html>
